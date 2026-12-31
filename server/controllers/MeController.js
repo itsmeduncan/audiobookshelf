@@ -6,6 +6,7 @@ const Database = require('../Database')
 const { sort } = require('../libs/fastSort')
 const { toNumber, isNullOrNaN, isUUID } = require('../utils/index')
 const userStats = require('../utils/queries/userStats')
+const libraryItemsBookFilters = require('../utils/queries/libraryItemsBookFilters')
 const parseUserAgent = require('../utils/parsers/parseUserAgent')
 
 /**
@@ -659,6 +660,30 @@ class MeController {
     }
     const data = await userStats.getStatsForYear(req.user.id, year)
     res.json(data)
+  }
+
+  /**
+   * GET: /api/me/libraries/:id/backlog
+   * Get the number of unfinished audiobooks and the remaining listening time in a book library
+   *
+   * @param {RequestWithUser} req
+   * @param {Response} res
+   */
+  async getLibraryBacklog(req, res) {
+    if (!req.user.checkCanAccessLibrary(req.params.id)) {
+      Logger.warn(`[MeController] Library ${req.params.id} not accessible to user ${req.user.username}`)
+      return res.sendStatus(403)
+    }
+
+    const library = await Database.libraryModel.findByPk(req.params.id)
+    if (!library) {
+      return res.status(404).send('Library not found')
+    }
+    if (!library.isBook) {
+      return res.status(400).send('Invalid library. Backlog is only available for book libraries')
+    }
+
+    res.json(await libraryItemsBookFilters.getUserBacklog(library.id, req.user))
   }
 }
 module.exports = new MeController()
