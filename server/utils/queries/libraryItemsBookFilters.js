@@ -1327,6 +1327,48 @@ module.exports = {
   },
 
   /**
+   * Get the number of unfinished audiobooks in a library and the time the user has left to listen to
+   * Books with no audio are not counted
+   * @param {string} libraryId
+   * @param {import('../../models/User')} user
+   * @returns {Promise<{ numUnfinished:number, remainingDuration:number }>}
+   */
+  async getUserBacklog(libraryId, user) {
+    const { bookWhere, replacements } = this.getUserPermissionBookWhereQuery(user)
+    const remaining = 'MAX(`book`.`duration` - COALESCE(`mediaProgresses`.`currentTime`, 0), 0)'
+
+    const backlog = await Database.bookModel.findOne({
+      attributes: [
+        [Sequelize.literal('COUNT(*)'), 'numUnfinished'],
+        [Sequelize.literal(`SUM(${remaining})`), 'remainingDuration']
+      ],
+      where: [{ duration: { [Sequelize.Op.gt]: 0 }, '$mediaProgresses.isFinished$': { [Sequelize.Op.or]: [null, false] } }, ...bookWhere],
+      include: [
+        {
+          model: Database.libraryItemModel,
+          attributes: [],
+          required: true,
+          where: { libraryId }
+        },
+        {
+          model: Database.mediaProgressModel,
+          attributes: [],
+          required: false,
+          where: { userId: user.id }
+        }
+      ],
+      replacements,
+      subQuery: false,
+      raw: true
+    })
+
+    return {
+      numUnfinished: backlog?.numUnfinished || 0,
+      remainingDuration: backlog?.remainingDuration || 0
+    }
+  },
+
+  /**
    * Get longest books in library
    * @param {string} libraryId
    * @param {number} limit
